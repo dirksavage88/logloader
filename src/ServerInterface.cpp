@@ -9,10 +9,34 @@
 #include <iomanip>
 #include <sstream>
 #include <functional>
+#include <cctype>
 #define CPPHTTPLIB_OPENSSL_SUPPORT
 #include <httplib.h>
 
 namespace fs = std::filesystem;
+
+namespace
+{
+// Percent-encode a value for use in a URL query string (RFC 3986 unreserved set kept).
+// Used for the ?name=<filename> the BinSink flavor sends; filenames contain ':' from the
+// ISO8601 date which must be escaped.
+std::string url_encode(const std::string& value)
+{
+	std::ostringstream escaped;
+	escaped << std::hex << std::uppercase << std::setfill('0');
+
+	for (unsigned char c : value) {
+		if (std::isalnum(c) || c == '-' || c == '_' || c == '.' || c == '~') {
+			escaped << static_cast<char>(c);
+
+		} else {
+			escaped << '%' << std::setw(2) << static_cast<int>(c);
+		}
+	}
+
+	return escaped.str();
+}
+} // namespace
 
 ServerInterface::ServerInterface(const ServerInterface::Settings& settings)
 	: _settings(settings)
@@ -402,7 +426,39 @@ ServerInterface::UploadResult ServerInterface::upload(const std::string& filepat
 		return {false, 0, "Could not open file: " + filepath};
 	}
 
-	// Build multi-part form data
+	std::string content((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
+
+	LOG("Uploading " << fs::path(filepath).filename().string() << " to " << _settings.server_url);
+
+	httplib::Result res;
+
+	if (_settings.flavor == Flavor::BinSink) {
+		// Raw .bin POST: the server takes the filename from ?name= and stores it verbatim.
+		// ArduPilot .bin is not ULog, so the PX4 multipart path below would just earn a 400.
+		const std::string path = "/upload?name=" + url_encode(fs::path(filepath).filename().string());
+
+		if (_protocol == Protocol::Https) {
+			httplib::SSLClient cli(_settings.server_url);
+			res = cli.Post(path, content, "application/octet-stream");
+
+		} else {
+			httplib::Client cli(_settings.server_url);
+			res = cli.Post(path, content, "application/octet-stream");
+		}
+
+		if (res && (res->status == 200 || res->status == 201)) {
+			// Location carries a click-to-review link (e.g. plot.ardupilot.org/?file=...).
+			return {true, res->status, "Success: " + res->get_header_value("Location")};
+
+		} else if (res && res->status == 400) {
+			return {false, 400, "Bad Request - Will not retry"};
+
+		} else {
+			return {false, res ? res->status : 0, "Will retry later"};
+		}
+	}
+
+	// Px4FlightReview: multipart form upload (ULog-only backend).
 	httplib::MultipartFormDataItems items = {
 		{"type", _settings.public_logs ? "flightreport" : "personal", "", ""}, // NOTE: backend logic is funky
 		{"description", "Uploaded by logloader", "", ""},
@@ -414,14 +470,7 @@ ServerInterface::UploadResult ServerInterface::upload(const std::string& filepat
 		{"windSpeed", "", "", ""},
 		{"public", _settings.public_logs ? "true" : "false", "", ""},
 	};
-
-	std::string content((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
 	items.push_back({"filearg", content, filepath, "application/octet-stream"});
-
-	LOG("Uploading " << fs::path(filepath).filename().string() << " to " << _settings.server_url);
-
-	// Post multi-part form
-	httplib::Result res;
 
 	if (_protocol == Protocol::Https) {
 		httplib::SSLClient cli(_settings.server_url);

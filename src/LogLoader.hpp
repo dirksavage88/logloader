@@ -15,9 +15,11 @@ public:
 		std::string email;
 		std::string local_server;
 		std::string remote_server;
+		std::string bin_server;   // ArduPilot .bin archive/review server (logloader_binserver.py)
 		std::string application_directory;
 		bool upload_enabled;
 		bool public_logs;
+		bool bin_server_enabled;  // gate uploads to bin_server (independent of upload_enabled)
 	};
 
 	LogLoader(const Settings& settings);
@@ -40,6 +42,7 @@ private:
 	// Server objects (each with its own database)
 	std::shared_ptr<ServerInterface> _local_server;
 	std::shared_ptr<ServerInterface> _remote_server;
+	std::shared_ptr<ServerInterface> _bin_server;
 
 	std::atomic<bool> _should_exit = false;
 

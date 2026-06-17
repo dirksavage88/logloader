@@ -5,19 +5,22 @@ Downloads ArduPilot DataFlash log files (.bin) and uploads them to a local serve
 The **config.toml** file is used to configure the program settings.
 
 ### Behavior
-logloader is split into two cooperating programs that coordinate through the `logs/` directory:
+logloader is split into cooperating programs that coordinate through the `logs/` directory:
 - **`logloader_download.py`** (pymavlink) downloads ArduPilot DataFlash `.bin` logs over MAVLink while the vehicle is disarmed, writing each completed file into `logs/`.
-- **`logloader`** (C++) watches `logs/`, and uploads new logs to a local server and optionally a remote one.
+- **`logloader`** (C++) watches `logs/`, and uploads new logs to up to three servers.
+- **`logloader_binserver.py`** (Python stdlib) is an optional `.bin` archive/review server — the upload target for ArduPilot logs.
 
 An sqlite database per server tracks log upload status.
 
 > Note: MAVSDK's `LogFiles` plugin does not work against ArduPilot (`LOG_REQUEST_LIST` times out), so the download side uses pymavlink and the C++ binary no longer depends on MAVSDK.
 
+> Note: PX4 Flight Review (`local_server`/`remote_server`) is **ULog-only** — it rejects ArduPilot `.bin` with HTTP 400 (which the uploader then blacklists permanently). To store/review `.bin`, enable `bin_server` and run `logloader_binserver.py`: it saves each uploaded log and serves a `/browse` page with click-to-review links into [plot.ardupilot.org](https://plot.ardupilot.org) / UAVLogViewer.
+
 ### Build
 Install dependencies
 ```
 sudo apt-get install libsqlite3-dev
-pip install pymavlink
+pip install pymavlink tomli
 ```
 Upgrade OpenSSL if your version is less than 3.0.2
 ```
@@ -36,10 +39,11 @@ make
 ```
 
 ### Run
-Start the download backend and the uploader (both read the same config):
+Start the download backend and the uploader (all read the same config):
 ```bash
 python3 logloader_download.py        # downloads .bin logs into logs/
 ./build/logloader | tee output.txt   # uploads them
+python3 logloader_binserver.py       # optional: .bin archive/review server (set bin_server_enabled=true)
 ```
 
 `logloader_download.py`:
@@ -68,6 +72,7 @@ make install
 | **User config**      | `~/.config/ark/logloader/config.toml`  |
 | **Data directory**   | `~/.local/share/ark/logloader/`        |
 | **Logs directory**   | `~/.local/share/ark/logloader/logs/`   |
+| **`.bin` archive**   | `~/.local/share/ark/logloader/bin_store/` |
 
 ### Performance
 Monitor network traffic

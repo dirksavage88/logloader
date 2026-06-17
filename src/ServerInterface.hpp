@@ -8,6 +8,14 @@
 class ServerInterface
 {
 public:
+	// Upload protocol/dialect this server speaks. The state tracking (SQLite, UUID,
+	// blacklist, scan) is identical across flavors; only the HTTP request shape and
+	// success detection in upload() differ.
+	enum class Flavor {
+		Px4FlightReview, // PX4 Flight Review: multipart form to /upload, success = HTTP 302
+		BinSink          // logloader_binserver.py: raw .bin to /upload?name=, success = HTTP 2xx
+	};
+
 	struct Settings {
 		std::string server_url;
 		std::string user_email;
@@ -15,6 +23,7 @@ public:
 		std::string db_path;         // Path to this server's database
 		bool upload_enabled {};
 		bool public_logs {};
+		Flavor flavor {Flavor::Px4FlightReview};
 	};
 
 	// Minimal log description, decoupled from any MAVLink library. The pymavlink

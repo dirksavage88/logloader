@@ -31,8 +31,21 @@ LogLoader::LogLoader(const LogLoader::Settings& settings)
 		.public_logs = settings.public_logs,
 	};
 
+	// Setup ArduPilot .bin archive/review server interface. PX4 Flight Review (the two
+	// servers above) only accepts ULog, so this is the .bin-native upload target.
+	ServerInterface::Settings bin_server_settings = {
+		.server_url = settings.bin_server,
+		.user_email = settings.email,
+		.logs_directory = _logs_directory,
+		.db_path = _settings.application_directory + "bin_server.db",
+		.upload_enabled = settings.bin_server_enabled,
+		.public_logs = false, // not meaningful for the bin sink
+		.flavor = ServerInterface::Flavor::BinSink,
+	};
+
 	_local_server = std::make_shared<ServerInterface>(local_server_settings);
 	_remote_server = std::make_shared<ServerInterface>(remote_server_settings);
+	_bin_server = std::make_shared<ServerInterface>(bin_server_settings);
 
 	fs::create_directories(_logs_directory);
 }
@@ -46,6 +59,7 @@ void LogLoader::stop()
 	// Abort any in-flight server work waiting on these flags.
 	_local_server->stop();
 	_remote_server->stop();
+	_bin_server->stop();
 	_exit_cv.notify_all();
 }
 
@@ -90,15 +104,17 @@ void LogLoader::register_new_logs()
 		const std::string filepath = dir_entry.path().string();
 		_local_server->register_log_file(filepath);
 		_remote_server->register_log_file(filepath);
+		_bin_server->register_log_file(filepath);
 	}
 }
 
 void LogLoader::upload_logs_thread()
 {
 	while (!_should_exit) {
-		// Query the number of pending log uploads for both servers
+		// Query the number of pending log uploads for each server
 		uint32_t num_logs_local = _local_server->num_logs_to_upload();
 		uint32_t num_logs_remote = _remote_server->num_logs_to_upload();
+		uint32_t num_logs_bin = _bin_server->num_logs_to_upload();
 
 		// Process uploads for local server
 		if (!_should_exit && !_settings.local_server.empty() && num_logs_local) {
@@ -110,6 +126,12 @@ void LogLoader::upload_logs_thread()
 		if (!_should_exit && !_settings.remote_server.empty() && _settings.upload_enabled && num_logs_remote) {
 			LOG_DEBUG("Uploading " << num_logs_remote << " logs to REMOTE server");
 			upload_pending_logs(_remote_server);
+		}
+
+		// Process uploads for ArduPilot .bin archive/review server
+		if (!_should_exit && !_settings.bin_server.empty() && _settings.bin_server_enabled && num_logs_bin) {
+			LOG_DEBUG("Uploading " << num_logs_bin << " logs to BIN server");
+			upload_pending_logs(_bin_server);
 		}
 
 		if (!_should_exit) {

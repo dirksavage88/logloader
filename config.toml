@@ -4,3 +4,15 @@ remote_server = "https://review.px4.io"
 email = ""
 upload_enabled = false
 public_logs = false
+
+# ArduPilot .bin archive/review server (logloader_binserver.py). PX4 Flight Review
+# (local_server/remote_server) only accepts ULog and rejects .bin with HTTP 400, so
+# this is the .bin-native target. The same URL is the uploader's POST target and the
+# server's bind address. Set bin_server_enabled = true to upload .bin logs to it.
+bin_server = "http://127.0.0.1:8000"
+bin_server_enabled = false
+# URL embedded in click-to-review links built by logloader_binserver.py. Override
+# bin_server_public_url when the reviewing browser reaches the server by a different
+# address than the uploader (e.g. logloader runs on a companion computer).
+review_base_url = "https://plot.ardupilot.org"
+# bin_server_public_url = "http://127.0.0.1:8000"
