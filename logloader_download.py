@@ -58,7 +58,7 @@ def resolve_config_path(cli_path):
 def logs_directory(config):
     """Mirror main.cpp / LogLoader: <application_directory>/logs/."""
     home = os.environ.get("HOME", "/tmp")
-    default_app_dir = os.path.join(home, ".local/share/ark/logloader") + "/"
+    default_app_dir = os.path.join(home, ".local/share/ark/logloader/bin_store") + "/"
     app_dir = config.get("application_directory", default_app_dir)
     if not app_dir.endswith("/"):
         app_dir += "/"

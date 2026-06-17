@@ -278,7 +278,7 @@ def main():
     public_url = config.get("bin_server_public_url", bin_server)
     review_base_url = config.get("review_base_url", "https://plot.ardupilot.org")
 
-    store_dir = os.path.join(application_directory(config), "bin_store")
+    store_dir = os.path.join(application_directory(config), "bin_store/logs")
     store = BinStore(store_dir, public_url, review_base_url)
 
     httpd = ThreadingHTTPServer((host, port), Handler)
